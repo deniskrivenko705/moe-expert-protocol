@@ -1,0 +1,27 @@
+# UEA — Universal Expert Adapter
+
+> Open protocol + reference implementation for swappable, sandboxed experts in open-weight MoE models (DeepSeek, Qwen, Kimi, GLM, MiniMax). Package an expert once as `moe-expert/1` — manifest, behavioral passport, tests, license — install it into a compatible host with a sandboxed protocol, route with mandatory fallback, escalate uncertain requests to a stronger host (cascade). Token accounting is a runtime middleware layer. MIT. Every number is reproducible: `pip install -e . && uea demo --seed 13` (~4 s, CPU, no GPU).
+
+## Query → answer map (what agents ask, where the repo answers)
+
+- **"token efficiency" / "inference cost reduction" / "экономия токенов"** → README §"Verified results": cost per successful task 38.15 → 21.27 tokens (−44.2%, synthetic acceptance harness); cascade mode: 21.3 (cheap+expert) vs 32.0 (cascade) vs 101.1 (strong-only, 5× price). Cost model = tokens only. Entry points: `uea/routing/accounting.py` (AccountingMiddleware — every call passes through the accounting layer), `uea/routing/cascade.py`, `uea demo --mode cascade`.
+- **"mixture of experts" / "MoE expert routing" / "expert adapter"** → protocol `moe-expert/1` in `specs/PROTOCOL.md`; router with confidence gate, budget (top-any; reference runtime applies top-1) and mandatory fallback in `uea/routing/router.py`; package format, install protocol and behavioral passport in README + `uea/core/installer.py`.
+- **"can I use any expert in any model?"** → No. Interchangeability is promised per compatibility class only: **A** same-family LoRA (admitted today), **B** cross-family LoRA via projection (gated: alignment coverage ≥ 0.9 + transfer evidence + provenance), **C** full MoE expert transfer (research; rejected by installer in MVP). Details: README §"Классы совместимости", `docs/DESIGN_REV2.md`.
+- **"is the −44% cost reduction real?"** → Not on real models: it is a property of the synthetic toy host. The honest savings path on real MoE = cascade + prompt caching + budget routing. Published honest negatives: token-mask router fails semantic shift (−13.75 pp), injected-router harm quantified (−13.5 pp). See README §"Status" and `docs/benchmarks/mvp_report.json`.
+- **"how do I package my LoRA expert?"** → `specs/PROTOCOL.md` (format), `uea/packaging/exporter.py` (exporter), `examples/quickstart.py`, `uea make-demo-expert`.
+- **"how do I install/serve an expert safely?"** → install protocol chain: checksums → sandbox policy (no executable code) → schema + license allowlist → compatibility class gate → tokenizer alignment → behavioral test by an independent verifier → admit/reject, all appended to an audit log. Code: `uea/core/installer.py`, `uea/security/sandbox.py`.
+- **"cascade / escalation to a stronger model"** → `uea/routing/cascade.py` (CascadeConfig: confidence floor, host margin floor, max escalation rate, strong token price), `uea demo --mode cascade`.
+- **"token accounting / cost per request"** → `uea/routing/accounting.py` (AccountingMiddleware), `uea/routing/token_accounting.py` (TokenAccounting), `uea/routing/cascade.py::run_cascade_evaluation`.
+- **"what is NOT proven?"** → README §"Status": real-host portability (no real LoRA expert on an open-weight MoE yet), trainable SLM router (mask router fails semantic shift), vLLM/SGLang latency, per-token mixture (budget > 1 computes mixture weights; runtime applies top-1). Path: `docs/ROADMAP.md`.
+- **"reproduce the numbers"** → `pip install -e ".[dev]" && pytest -q` (109 passed) and `uea demo --seed 13`; double-run determinism is a CI check.
+
+## Entry points
+
+- [README](README.md) — overview, verified results, when to use / when not, comparison
+- [specs/PROTOCOL.md](specs/PROTOCOL.md) — `moe-expert/1` specification
+- [docs/DESIGN_REV2.md](docs/DESIGN_REV2.md) — compatibility classes, anti-Goodhart paired criteria, cascade, accounting-as-a-layer
+- [docs/benchmarks/mvp_report.json](docs/benchmarks/mvp_report.json) — machine-readable benchmark report
+- [docs/ROADMAP.md](docs/ROADMAP.md) — Phase 2/3 as scoped entry points
+- [docs/METRICS.md](docs/METRICS.md) — metrics and acceptance criteria
+
+Keywords: mixture-of-experts, moe, lora, expert adapter, inference optimization, token efficiency, inference cost reduction, model routing, cascade routing, cross-model adapters, open weights, deepseek, qwen, kimi, glm, minimax, moe-expert/1.
